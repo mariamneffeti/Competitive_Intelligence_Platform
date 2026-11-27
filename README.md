@@ -38,15 +38,17 @@ The previous root `the workflow.json` remains a design artifact; use the workflo
 ---
 ## Live Interactive Demo
 
-The public demo provides an interactive visualization of the Tier 1 confidence gate, conditional Tier 2 routing, and evidence capture.
+The public demo is a separate synthetic visualization of confidence-based routing. It is not the runnable PostgreSQL-backed workflow described in the Quickstart.
 
 🔗 **[Launch the Live Interactive Demo](https://competitive-intelligence-platform.onrender.com/)**
 
-*The live demo operates with synthetic market signals to protect proprietary customer data while accurately showcasing the routing and cascade behavior.*
+*The demo uses synthetic signals. Its routing is illustrative and should not be treated as evidence of measured model quality, API cost savings, or backend persistence.*
 
 ---
 
-## System Architecture
+## Broader Target Architecture (Case Study)
+
+The diagram below describes the broader case-study design. It is not the deployed topology of the public workflow. The runnable public subset is: synthetic webhook input → normalization and SHA-256 deduplication → PostgreSQL run state → Gemini assessment → conditional Claude reassessment → PostgreSQL result. The public workflow does not include feed schedulers, Redis queue mode, MinIO, SMTP alerts, or a global error workflow.
 
 ```mermaid
 flowchart LR
@@ -62,10 +64,10 @@ flowchart LR
     E --> S[SMTP Operator Alerts]
 ```
 
-### Architecture Highlights
-1. **Tiered LLM Cascade:** High-throughput signals are initially classified by **Gemini Flash** (fast, low cost). Only signals scoring below a defined confidence threshold escalate to **Claude** for in-depth reasoning—cutting overall API expenditure by **~70%**.
-2. **Decoupled Evidence Storage:** Raw HTML captures and source documents are preserved as immutable objects in **MinIO (S3-compatible)**, while structured entities, confidence scores, and costs are indexed in **PostgreSQL**.
-3. **Fault-Tolerant Resilience:** Bounded exponential backoff retries on transient network failures, paired with a global error handler that dispatches actionable SMTP alerts with full execution context.
+### Target Design Notes
+- The case-study design proposes confidence-based routing, separate evidence storage, and operational alerting.
+- These are design goals shown in the diagrams, not all features of the public runnable workflow.
+- No benchmark is included yet. The previous approximately 70% API cost-reduction figure is unverified and is not a result of this public implementation.
 
 ---
 
@@ -83,33 +85,36 @@ flowchart LR
 
 ---
 
-## The Six Core Workflows
+## Broader Architecture Workflow Responsibilities (Design)
 
-1. **Signal Intake & Ingestion:** Webhooks and scheduled triggers ingest multi-channel market feeds with request validation and source metadata tagging.
-2. **Normalization & Deduplication:** Standardizes incoming JSON payloads and computes SHA-256 content hashes against PostgreSQL to suppress duplicate events.
-3. **Tier 1 Structured Assessment:** Evaluates normalized signals through Gemini Flash to generate an immediate assessment, entity extraction, and confidence rating.
-4. **Conditional Tier 2 Escalation:** Applies confidence thresholds. Signals flagged as ambiguous or critical automatically route to Claude 3.5 Sonnet for deeper synthesis.
-5. **Persistence & Evidence Archival:** Writes enriched records, model latency, and token cost metrics to PostgreSQL; stores source snapshots in MinIO.
-6. **Global Error Recovery & Alerting:** Intercepts uncaught workflow exceptions across the pipeline, logs full error traces, and sends SMTP notifications to operators.
+The broader design describes these responsibilities; they are not six imported workflows in this repository. The current public implementation is the single cascade export linked in the Quickstart.
+
+1. Signal intake via a synthetic webhook with payload validation.
+2. Normalization and SHA-256 duplicate detection backed by PostgreSQL.
+3. Gemini structured analysis with a confidence score.
+4. Conditional Claude reassessment when confidence is below the configured threshold.
+5. Persistence of signal, run state, model outputs, and result in PostgreSQL.
+
+The public workflow does not currently implement scheduled market feeds, MinIO evidence objects, SMTP notifications, a global error workflow, or a benchmark. Source evidence is stored in PostgreSQL.
 
 ---
 
-## Tech Stack
+## Public Implementation Stack
 
-* **Workflow Orchestration:** [n8n](https://n8n.io/) (Queue mode with Redis)
-* **LLM Engine:** Gemini 1.5 Flash (Tier 1) & Claude 3.5 Sonnet (Tier 2 Escalation)
-* **Relational Database:** PostgreSQL (Signals, metadata, confidence, and audit metrics)
-* **Object Storage:** MinIO / S3 (Raw payload and snapshot evidence)
-* **Queue & Concurrency:** Redis
-* **Interactive Showcase:** HTML5, Modern CSS, Vanilla JavaScript
+* **Workflow orchestration:** n8n, using the importable workflow export.
+* **Models:** Gemini Flash (Tier 1) and Claude (conditional Tier 2); the exact model IDs are set in the workflow export and may need updating as provider APIs change.
+* **Persistence:** PostgreSQL for normalized signals, source evidence, analysis runs, and results.
+* **Interactive showcase:** HTML, CSS, and JavaScript; it is separate from the backend workflow.
+
+The broader case-study diagrams also show Redis queue mode and MinIO/S3 storage. Those components are not included in the public runnable workflow or its local setup.
 
 ---
 
 ## Key Engineering Decisions
 
-* **Cost Optimization over Brute-Force:** Routing 100% of signals to frontier models creates unsustainable API bills. The tiered cascade enforces a cost-aware architecture that scales predictably with volume.
-* **Separation of Evidence vs. Metadata:** Keeping multi-megabyte raw HTML and documents out of PostgreSQL prevents table bloat and preserves high query performance for analytical reporting.
-* **Zero Silent Failures:** Event-driven systems fail when individual webhooks silently die. A dedicated global error workflow guarantees immediate operational awareness.
+* **Cost-aware routing (design intent):** The confidence gate can avoid Tier 2 calls for high-confidence signals. Actual total savings depend on model prices, escalation rate, and output quality; this repository does not yet measure them.
+* **Evidence and metadata:** The public workflow currently stores submitted evidence text in PostgreSQL. A separate object store is a possible future choice for large source documents; it is not part of this implementation.
+* **Retryable model failures:** Model HTTP nodes retry transient request failures and record model or parse failures in the analysis run. Database failures do not have a complete notification or recovery workflow yet.
 
 ---
 
