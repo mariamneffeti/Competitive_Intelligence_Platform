@@ -7,11 +7,29 @@ An event-driven n8n pipeline that turns market signals into traceable, cost-awar
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 > [!NOTE]
-> **Implementation & Confidentiality Notice:**  
-> This repository serves as an architectural case study and public interactive demo of an event-driven automation platform originally architected and deployed in production during a freelance client engagement. In accordance with client confidentiality and NDAs, proprietary client data, credentials, and internal production endpoints remain private. This repository documents the system architecture, tiered LLM cascade strategy, data model, and provides a standalone interactive demo with synthetic signals.
-
+> **Implementation & confidentiality:** This repository combines an architectural case study with a separate, reproducible public implementation using synthetic data. The diagrams describe the larger proposed system; they do not mean that PostgreSQL, MinIO, Gemini, Claude, or a production n8n stack is included or runnable here. Client-specific data, credentials, and configurations are excluded.
 ---
 
+## Reproducible public implementation
+
+The local implementation validates and normalizes synthetic market signals, computes SHA-256 hashes, suppresses duplicate content, runs a deterministic mock classifier, and writes a JSON report. It makes no paid model calls and does not persist to PostgreSQL or object storage.
+
+- [Synthetic dataset](data/sample_signals.json) (12 signals; one duplicate)
+- [Signal input schema](schemas/signal.schema.json)
+- [Python runner](scripts/run_demo.py)
+- [Importable n8n webhook workflow](workflows/signal-analysis.json)
+
+Run the no-dependency Python example with Python 3:
+
+```powershell
+python scripts/run_demo.py
+```
+
+It writes `output/demo_report.json`. To run the n8n workflow, import the workflow JSON, allow the Code node's `crypto` built-in with `NODE_FUNCTION_ALLOW_BUILTIN=crypto`, activate it, and POST one dataset signal to its webhook. The workflow returns the result JSON. Duplicate tracking uses n8n workflow static data and is suitable for demonstration; durable deduplication needs a database constraint. The unauthenticated webhook is for local use only.
+
+The previous root `the workflow.json` remains a design artifact; use the workflow under `workflows/` for the runnable mock path. The browser demo below is a separate hosted presentation integration.
+
+---
 ## Live Interactive Demo
 
 The public demo provides an interactive visualization of the Tier 1 confidence gate, conditional Tier 2 routing, and evidence capture.

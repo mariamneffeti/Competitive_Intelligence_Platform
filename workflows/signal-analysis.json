@@ -1,0 +1,23 @@
+{
+  "name": "Public Synthetic Signal Analysis (Mock)",
+  "nodes": [
+    {
+      "parameters": {"httpMethod": "POST", "path": "public-signal-analysis", "responseMode": "responseNode", "options": {}},
+      "id": "bf10b127-821e-4af3-a37e-0c2b61a774a1", "name": "Signal Webhook", "type": "n8n-nodes-base.webhook", "typeVersion": 2.1, "position": [240, 300], "webhookId": "993e4cae-e8f5-45d1-8a81-56d6db84e4d6"
+    },
+    {
+      "parameters": {"mode": "runOnceForAllItems", "jsCode": "const { createHash } = require('crypto');\nconst body = $input.first().json.body ?? $input.first().json;\nconst required = ['id','company','title','source_url','published_at','content'];\nif (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Expected one signal object');\nfor (const key of required) if (typeof body[key] !== 'string' || !body[key].trim()) throw new Error('Missing required string field: ' + key);\nconst signal = Object.fromEntries(required.map(k => [k, body[k].trim().replace(/\\r\\n/g, '\\n')]));\nif (Number.isNaN(Date.parse(signal.published_at))) throw new Error('published_at must be an ISO date-time');\nlet parsed; try { parsed = new URL(signal.source_url); } catch { throw new Error('source_url must be an absolute URL'); }\nif (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('source_url must use HTTP or HTTPS');\nconst canonical = JSON.stringify({company: signal.company.toLowerCase().replace(/\\s+/g,' ').trim(), title: signal.title.toLowerCase().replace(/\\s+/g,' ').trim(), content: signal.content.toLowerCase().replace(/\\s+/g,' ').trim()});\nconst content_hash = createHash('sha256').update(canonical, 'utf8').digest('hex');\nconst store = $getWorkflowStaticData('global');\nstore.seen = store.seen || {};\nif (store.seen[content_hash]) return [{json:{mode:'mock',duplicate:true,duplicate_of:store.seen[content_hash],content_hash,signal_id:signal.id}}];\nstore.seen[content_hash] = signal.id;\nconst text = (signal.title + ' ' + signal.content).toLowerCase();\nconst rules = [['funding',['raised','funding','series ']],['product_launch',['launch','release','released','added ']],['partnership',['partner','reseller agreement']],['acquisition',['acquired','acquisition']],['hiring',['hire','hiring','appoint','engineering office']],['financial_result',['revenue growth','reported']]];\nconst match = rules.find(([_, terms]) => terms.some(term => text.includes(term)));\nconst category = match ? match[0] : 'other';\nconst uncertain = ['unverified','may be','does not specify','did not announce'].some(term => text.includes(term));\nconst confidence = uncertain ? 0.62 : (category !== 'other' ? 0.88 : 0.70);\nreturn [{json:{mode:'mock',duplicate:false,signal,content_hash,evidence:{sha256:createHash('sha256').update(signal.content,'utf8').digest('hex'),content:signal.content},analysis:{category,severity:['funding','acquisition'].includes(category)?'high':'medium',confidence,summary:signal.content,classifier:'deterministic_mock_v1'},notice:'Deterministic mock classifier; no LLM or database was called.'}}];"},
+      "id": "dd284cbc-bc25-4f79-a0ca-c632659e5356", "name": "Validate, Hash, Deduplicate, Classify", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [500, 300]
+    },
+    {
+      "parameters": {"respondWith": "json", "responseBody": "={{ $json }}", "options": {}},
+      "id": "cd54a219-e4a4-4fba-a78a-fd7c5d788a12", "name": "Return Signal Result", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.1, "position": [780, 300]
+    }
+  ],
+  "connections": {"Signal Webhook": {"main": [[{"node": "Validate, Hash, Deduplicate, Classify", "type": "main", "index": 0}]]}, "Validate, Hash, Deduplicate, Classify": {"main": [[{"node": "Return Signal Result", "type": "main", "index": 0}]]}},
+  "active": false,
+  "settings": {"executionOrder": "v1", "availableInMCP": false},
+  "versionId": "4c85b9f9-7c9c-4c96-a18d-3aa8dc943962",
+  "meta": {"templateCredsSetupCompleted": true},
+  "id": "publicSyntheticSignalAnalysis"
+}
