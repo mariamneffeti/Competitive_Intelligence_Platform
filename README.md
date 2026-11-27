@@ -19,6 +19,7 @@ The local implementation validates and normalizes synthetic market signals, comp
 - [Python runner](scripts/run_demo.py)
 - [Importable n8n mock workflow](workflows/signal-analysis.json)
 - [Gemini Flash → conditional Claude cascade workflow](workflows/signal-cascade-gemini-claude.json)
+- [PostgreSQL migration](database/001_signal_pipeline.sql)
 
 Run the no-dependency Python example with Python 3:
 
@@ -28,7 +29,9 @@ python scripts/run_demo.py
 
 It writes `output/demo_report.json`. To run the n8n workflow, import the workflow JSON, allow the Code node's `crypto` built-in with `NODE_FUNCTION_ALLOW_BUILTIN=crypto`, activate it, and POST one dataset signal to its webhook. The workflow returns the result JSON. Duplicate tracking uses n8n workflow static data and is suitable for demonstration; durable deduplication needs a database constraint. The unauthenticated webhook is for local use only.
 
-For the live cascade workflow, import `workflows/signal-cascade-gemini-claude.json`. After import, create two n8n Header Auth credentials: one with header `x-goog-api-key` for Gemini and one with `x-api-key` for Anthropic. Select each credential on its corresponding HTTP Request node; the Claude node also sends the required `anthropic-version` header. The workflow calls Gemini first and only calls Claude when confidence is below the request threshold.
+For the live cascade workflow, apply `database/001_signal_pipeline.sql` to your application database, then import `workflows/signal-cascade-gemini-claude.json`. Run the migration as a role allowed to create `pgcrypto`, then grant the n8n Postgres role access to the `intel` schema and tables. Select a PostgreSQL credential on each Postgres node. Create Header Auth credentials for Gemini (`x-goog-api-key`) and Anthropic (`x-api-key`), then select them on the corresponding HTTP Request nodes; the workflow sends Anthropic's version header. Allow `crypto` in the n8n Code node with `NODE_FUNCTION_ALLOW_BUILTIN=crypto` and restart n8n.
+
+PostgreSQL enforces unique signal hashes, preserves source observations, tracks run state and leases, and returns completed results for exact replays (same signal, threshold, and pipeline version). Tier 1 is saved before escalation so a retry after a Claude failure can skip Gemini. Different thresholds create separate run rows and currently repeat model calls; the stored-result reuse is for exact replays, not cross-threshold reuse. Model outputs and route results are stored in PostgreSQL; there is no separate Redis cache. An abandoned processing lease expires and can be reclaimed.
 
 The previous root `the workflow.json` remains a design artifact; use the workflow under `workflows/` for the runnable mock path. The browser demo below is a separate hosted presentation integration.
 
