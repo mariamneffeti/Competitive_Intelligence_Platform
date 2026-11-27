@@ -16,7 +16,9 @@ def normalize(signal):
     if not isinstance(signal, dict) or any(not isinstance(signal.get(k), str) or not signal[k].strip() for k in required):
         raise ValueError("signal must contain non-empty string fields: " + ", ".join(required))
     datetime.fromisoformat(signal["published_at"].replace("Z", "+00:00"))
-    return {key: " ".join(signal[key].replace("\r\n", "\n").split()) if key in ("company", "title", "content") else signal[key].strip() for key in required}
+    normalized = {key: signal[key].strip() for key in required}
+    normalized["content"] = normalized["content"].replace("\r\n", "\n")
+    return normalized
 
 
 def classify(signal):
@@ -34,7 +36,9 @@ def main():
     results, duplicates = [], []
     for raw in source:
         signal = normalize(raw)
-        canonical = json.dumps({"company": signal["company"].casefold(), "title": signal["title"].casefold(), "content": signal["content"].casefold()}, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        # Keep insertion order aligned with the n8n workflow's JSON.stringify
+        # object (company, title, content) so both implementations hash alike.
+        canonical = json.dumps({"company": " ".join(signal["company"].lower().split()), "title": " ".join(signal["title"].lower().split()), "content": " ".join(signal["content"].lower().split())}, ensure_ascii=False, separators=(",", ":"))
         digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
         if digest in seen:
             duplicates.append({"signal_id": signal["id"], "duplicate_of_hash": digest})
