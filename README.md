@@ -17,7 +17,8 @@ The local implementation validates and normalizes synthetic market signals, comp
 - [Synthetic dataset](data/sample_signals.json) (12 signals; one duplicate)
 - [Signal input schema](schemas/signal.schema.json)
 - [Python runner](scripts/run_demo.py)
-- [Importable n8n webhook workflow](workflows/signal-analysis.json)
+- [Importable n8n mock workflow](workflows/signal-analysis.json)
+- [Gemini Flash → conditional Claude cascade workflow](workflows/signal-cascade-gemini-claude.json)
 
 Run the no-dependency Python example with Python 3:
 
@@ -26,6 +27,8 @@ python scripts/run_demo.py
 ```
 
 It writes `output/demo_report.json`. To run the n8n workflow, import the workflow JSON, allow the Code node's `crypto` built-in with `NODE_FUNCTION_ALLOW_BUILTIN=crypto`, activate it, and POST one dataset signal to its webhook. The workflow returns the result JSON. Duplicate tracking uses n8n workflow static data and is suitable for demonstration; durable deduplication needs a database constraint. The unauthenticated webhook is for local use only.
+
+For the live cascade workflow, import `workflows/signal-cascade-gemini-claude.json`. After import, create two n8n Header Auth credentials: one with header `x-goog-api-key` for Gemini and one with `x-api-key` for Anthropic. Select each credential on its corresponding HTTP Request node; the Claude node also sends the required `anthropic-version` header. The workflow calls Gemini first and only calls Claude when confidence is below the request threshold.
 
 The previous root `the workflow.json` remains a design artifact; use the workflow under `workflows/` for the runnable mock path. The browser demo below is a separate hosted presentation integration.
 
